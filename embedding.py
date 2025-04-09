@@ -78,12 +78,12 @@ class Decoder(nn.Module):
         super().__init__()
         self.embed_size = embed_size
         self.h2o = nn.Linear(embed_size, n_symbols)
-        self.wir = nn.Linear(in_features=n_symbols, out_features=2*embed_size)
-        self.whr = nn.Linear(in_features=embed_size, out_features=2*embed_size)
-        self.wiz = nn.Linear(in_features=n_symbols, out_features=2*embed_size)
-        self.whz = nn.Linear(in_features=embed_size, out_features=2*embed_size)
-        self.win = nn.Linear(in_features=n_symbols, out_features=2*embed_size)
-        self.whn = nn.Linear(in_features=embed_size, out_features=2*embed_size)
+        self.wir = nn.Linear(n_symbols, 2*embed_size)
+        self.whr = nn.Linear(embed_size, 2*embed_size)
+        self.wiz = nn.Linear(n_symbols, 2*embed_size)
+        self.whz = nn.Linear(embed_size, 2*embed_size)
+        self.win = nn.Linear(n_symbols, 2*embed_size)
+        self.whn = nn.Linear(embed_size, 2*embed_size)
         torch.nn.init.xavier_uniform_(self.wir.weight)
         torch.nn.init.xavier_uniform_(self.whr.weight)
         torch.nn.init.xavier_uniform_(self.wiz.weight)
@@ -92,7 +92,7 @@ class Decoder(nn.Module):
         torch.nn.init.xavier_uniform_(self.whn.weight)
 
     def forward(self, h):
-        x = self.h2o(h).sigmoid()
+        x = self.h2o(h)
         r = torch.sigmoid(self.wir(x) + self.whr(h))
         z = torch.sigmoid(self.wiz(x) + self.whz(h))
         n = torch.tanh(self.win(x) + r * self.whn(h))
@@ -107,9 +107,9 @@ def sample(batch_size, max_depth, max_ary=3):
 
 batch_size = 20
 max_depth = 5
-emb_size = 64
+emb_size = 256
 
-crs = nn.MSELoss()
+crs = nn.CrossEntropyLoss()
 enc = Encoder(len(ss.symbols), emb_size)
 dec = Decoder(emb_size, len(ss.symbols))
 
@@ -118,11 +118,12 @@ unemb = train_unembedder(dec)
 
 opt = torch.optim.Adam(list(enc.parameters())+list(dec.parameters()), lr=0.001)
 
-agg = lambda node: torch.cat(collect(node),dim=-1)
+agg = lambda node: torch.stack(collect(node))
 def loss(ast, emb):
     y = agg(tokenize_ast(ast))
-    fx = agg(unemb(emb,ast))
-    return crs(y, fx)
+    y = y.argmax(dim=2).squeeze(1)
+    fx = agg(unemb(emb,ast)).squeeze(1)
+    return crs(fx, y)
 
 i=0
 while True:
